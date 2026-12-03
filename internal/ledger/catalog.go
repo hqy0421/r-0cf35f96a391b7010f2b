@@ -25,6 +25,7 @@ type NoticeRow struct {
 	Sequence    uint64    `json:"sequence"`
 	Versions    int       `json:"versions"`
 	Corrections int       `json:"corrections"`
+	Orders      int       `json:"orders"`
 	Clauses     []string  `json:"clauses"`
 	Scopes      []string  `json:"scopes"`
 }
@@ -50,12 +51,26 @@ type CorrectionLocation struct {
 	Sequence   uint64           `json:"sequence"`
 }
 
+type OrderLocation struct {
+	Order     model.ActivationOrder `json:"order"`
+	Notice    string                `json:"notice"`
+	Published model.Day             `json:"published"`
+	Sequence  uint64                `json:"sequence"`
+}
+
+// PublicDay is the day the order became visible to a case viewer.
+func (o OrderLocation) PublicDay() model.Day {
+	return o.Order.PublicDay(o.Published)
+}
+
 type GazetteCatalog struct {
 	sequence    uint64
 	entries     []model.Entry
 	byID        map[string]model.Entry
 	versions    map[string]VersionLocation
 	corrections map[string][]CorrectionLocation
+	orders      map[string][]OrderLocation
+	orderIDs    map[string]OrderLocation
 }
 
 func Catalog(s Snapshot) GazetteCatalog {
@@ -65,6 +80,8 @@ func Catalog(s Snapshot) GazetteCatalog {
 		byID:        make(map[string]model.Entry, len(s.Entries)),
 		versions:    make(map[string]VersionLocation),
 		corrections: make(map[string][]CorrectionLocation),
+		orders:      make(map[string][]OrderLocation),
+		orderIDs:    make(map[string]OrderLocation),
 	}
 	for _, entry := range s.Entries {
 		n := entry.Notice
@@ -76,6 +93,13 @@ func Catalog(s Snapshot) GazetteCatalog {
 			records := c.corrections[correction.Target]
 			c.corrections[correction.Target] = append(records,
 				CorrectionLocation{correction, n.ID, n.Published, entry.Sequence})
+		}
+		for _, order := range n.Orders {
+			location := OrderLocation{order, n.ID, n.Published, entry.Sequence}
+			c.orders[order.Target] = append(c.orders[order.Target], location)
+			if order.ID != "" {
+				c.orderIDs[order.ID] = location
+			}
 		}
 	}
 	return c
@@ -93,6 +117,30 @@ func (c GazetteCatalog) Version(id string) (VersionLocation, bool) {
 
 func (c GazetteCatalog) Corrections(id string) []CorrectionLocation {
 	return slices.Clone(c.corrections[id])
+}
+
+func (c GazetteCatalog) OrdersForTarget(versionID string) []OrderLocation {
+	return slices.Clone(c.orders[versionID])
+}
+
+func (c GazetteCatalog) OrderByID(id string) (OrderLocation, bool) {
+	order, ok := c.orderIDs[id]
+	return order, ok
+}
+
+// AllOrders returns every implementation order in the prefix, ordered by
+// publication day, ledger sequence and order identity.
+func (c GazetteCatalog) AllOrders() []OrderLocation {
+	out := make([]OrderLocation, 0)
+	for _, records := range c.orders {
+		out = append(out, records...)
+	}
+	slices.SortFunc(out, func(a, b OrderLocation) int {
+		return cmp.Or(cmp.Compare(a.PublicDay(), b.PublicDay()), cmp.Compare(a.Sequence, b.Sequence),
+			cmp.Compare(a.Order.ID, b.Order.ID), cmp.Compare(a.Order.Target, b.Order.Target),
+			cmp.Compare(a.Order.Scope, b.Order.Scope))
+	})
+	return out
 }
 
 func (c GazetteCatalog) VersionsFor(clause string) []VersionLocation {
@@ -120,9 +168,9 @@ func (f NoticeFilter) validate(sequence uint64) error {
 		return model.Invalid("unknown scope filter")
 	}
 	switch f.Kind {
-	case "", "version", "correction":
+	case "", "version", "correction", "order":
 	default:
-		return model.Invalid("notice kind must be version or correction")
+		return model.Invalid("notice kind must be version, correction or order")
 	}
 	if f.Limit < 0 || f.Limit > 100 {
 		return model.Invalid("notice page size must be at most 100")
@@ -168,7 +216,13 @@ func (c GazetteCatalog) describe(entry model.Entry, filter NoticeFilter, terms [
 	if !filter.Published.Includes(n.Published) {
 		return NoticeRow{}, false
 	}
-	if filter.Kind == "version" && len(n.Versions) == 0 || filter.Kind == "correction" && len(n.Corrections) == 0 {
+	if filter.Kind == "version" && len(n.Versions) == 0 {
+		return NoticeRow{}, false
+	}
+	if filter.Kind == "correction" && len(n.Corrections) == 0 {
+		return NoticeRow{}, false
+	}
+	if filter.Kind == "order" && len(n.Orders) == 0 {
 		return NoticeRow{}, false
 	}
 	clauses, scopes := make(map[string]bool), make(map[string]bool)
@@ -180,16 +234,47 @@ func (c GazetteCatalog) describe(entry model.Entry, filter NoticeFilter, terms [
 			matchingEntities = true
 		}
 	}
-	if filter.Kind != "correction" {
+	recordOrder := func(o model.ActivationOrder) {
+		clause := o.Clause
+		if clause == "" {
+			if target, ok := c.versions[o.Target]; ok {
+				clause = target.Version.Clause
+			}
+		}
+		if clause != "" {
+			clauses[clause] = true
+		}
+		scopes[o.Scope] = true
+		if (filter.Clause == "" || filter.Clause == clause) && (filter.Scope == "" || filter.Scope == o.Scope) {
+			matchingEntities = true
+		}
+	}
+	switch filter.Kind {
+	case "version":
 		for _, version := range n.Versions {
 			record(version)
 		}
-	}
-	if filter.Kind != "version" {
+	case "correction":
 		for _, correction := range n.Corrections {
 			if version, ok := c.versions[correction.Target]; ok {
 				record(version.Version)
 			}
+		}
+	case "order":
+		for _, order := range n.Orders {
+			recordOrder(order)
+		}
+	default:
+		for _, version := range n.Versions {
+			record(version)
+		}
+		for _, correction := range n.Corrections {
+			if version, ok := c.versions[correction.Target]; ok {
+				record(version.Version)
+			}
+		}
+		for _, order := range n.Orders {
+			recordOrder(order)
 		}
 	}
 	if (filter.Clause != "" || filter.Scope != "") && !matchingEntities {
@@ -197,10 +282,14 @@ func (c GazetteCatalog) describe(entry model.Entry, filter NoticeFilter, terms [
 	}
 	row := NoticeRow{
 		ID: n.ID, Title: n.Title, Published: n.Published, Sequence: entry.Sequence,
-		Versions: len(n.Versions), Corrections: len(n.Corrections),
+		Versions: len(n.Versions), Corrections: len(n.Corrections), Orders: len(n.Orders),
 		Clauses: sortedKeys(clauses), Scopes: sortedKeys(scopes),
 	}
-	text := strings.ToLower(n.ID + " " + n.Title + " " + strings.Join(row.Clauses, " "))
+	textParts := []string{n.ID, n.Title, strings.Join(row.Clauses, " ")}
+	for _, order := range n.Orders {
+		textParts = append(textParts, order.ID, order.Title, order.Target, order.Scope)
+	}
+	text := strings.ToLower(strings.Join(textParts, " "))
 	for _, term := range terms {
 		if !strings.Contains(text, term) {
 			return NoticeRow{}, false

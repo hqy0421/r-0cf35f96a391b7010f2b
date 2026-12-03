@@ -35,6 +35,7 @@ func WriteRegisterCSV(dst io.Writer, roster RegisterReview) error {
 	if err := writer.Write([]string{
 		"case", "label", "scope", "case_date", "known_date", "filed", "clause", "applicable",
 		"version", "original_notice", "correction_notice", "original_sequence", "ledger_sequence", "text",
+		"activation_order_notice", "activation_order_id",
 	}); err != nil {
 		return err
 	}
@@ -43,10 +44,15 @@ func WriteRegisterCSV(dst io.Writer, roster RegisterReview) error {
 		c := file.Context
 		for _, row := range file.Findings {
 			original, correction, originalSeq := sourceColumns(row)
+			orderNotice, orderID := "", ""
+			if row.Order != nil {
+				orderNotice = row.Order.Notice
+				orderID = row.Order.ID
+			}
 			record := []string{
 				file.ID, textCell(file.Label), c.Scope, string(c.On), string(c.Known), string(c.Filed),
 				row.Clause, strconv.FormatBool(row.Found), row.Version, original, correction, originalSeq,
-				sequence, textCell(row.Text),
+				sequence, textCell(row.Text), orderNotice, orderID,
 			}
 			if err := writer.Write(record); err != nil {
 				return err
@@ -82,6 +88,14 @@ func WriteDossierMarkdown(dst io.Writer, dossier Dossier) error {
 		fmt.Fprintf(&out, "Version %s from %s", node.Version, source)
 		if correction != "" {
 			fmt.Fprintf(&out, ", corrected by %s", correction)
+		}
+		if node.Order != nil {
+			orderName := node.Order.ID
+			if orderName == "" {
+				orderName = node.Order.Notice
+			}
+			fmt.Fprintf(&out, ", activated by implementation order %s (jurisdiction %s, operative %s, notice %s)",
+				literal(orderName), node.Order.Scope, node.Order.AppliesOn, node.Order.Notice)
 		}
 		fmt.Fprintf(&out, ".\n\n%s\n", literal(node.Text))
 		if len(node.RetainedAgainst) > 0 {

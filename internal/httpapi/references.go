@@ -46,7 +46,7 @@ func formatReferences(view reports.ReferenceRegister) []byte {
 	output := csv.NewWriter(&contents)
 	_ = output.Write([]string{
 		"entry", "root", "root_version", "root_gazette", "target", "target_version", "target_gazette",
-		"target_erratum", "available", "relation",
+		"target_erratum", "available", "relation", "target_activation_order", "target_order_id",
 	})
 	for _, row := range view.Rows {
 		root, target, erratum := "", "", ""
@@ -59,9 +59,15 @@ func formatReferences(view reports.ReferenceRegister) []byte {
 		if row.Erratum != nil {
 			erratum = row.Erratum.Notice
 		}
+		orderNotice, orderID := "", ""
+		if row.Order != nil {
+			orderNotice = row.Order.Notice
+			orderID = row.Order.ID
+		}
 		_ = output.Write([]string{
 			strconv.FormatUint(view.Sequence, 10), row.From, row.FromVersion, root, row.Target,
 			row.TargetVersion, target, erratum, strconv.FormatBool(row.Available), row.Relation,
+			orderNotice, orderID,
 		})
 	}
 	output.Flush()

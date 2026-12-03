@@ -45,7 +45,8 @@ func comparison(sequence uint64, a, b resolve.Result) Comparison {
 	if !slices.Equal(a.References, b.References) {
 		c.Changes = append(c.Changes, "references")
 	}
-	if !reflect.DeepEqual(a.Source, b.Source) || !reflect.DeepEqual(a.Correction, b.Correction) {
+	if !reflect.DeepEqual(a.Source, b.Source) || !reflect.DeepEqual(a.Correction, b.Correction) ||
+		!reflect.DeepEqual(a.Order, b.Order) {
 		c.Changes = append(c.Changes, "evidence")
 	}
 	if !slices.Equal(a.RetainedAgainst, b.RetainedAgainst) {

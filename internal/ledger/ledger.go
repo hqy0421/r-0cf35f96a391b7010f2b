@@ -24,6 +24,7 @@ type Snapshot struct {
 func clone(n model.Notice) model.Notice {
 	n.Versions = slices.Clone(n.Versions)
 	n.Corrections = slices.Clone(n.Corrections)
+	n.Orders = slices.Clone(n.Orders)
 	for i := range n.Versions {
 		v := &n.Versions[i]
 		v.References = slices.Clone(v.References)

@@ -20,6 +20,7 @@ type Integrity struct {
 	NoticeCount  int       `json:"notices"`
 	VersionCount int       `json:"versions"`
 	Amendments   int       `json:"amendments"`
+	OrderCount   int       `json:"orders"`
 	UnknownLinks []Finding `json:"unknown_links"`
 	Problems     []Finding `json:"problems"`
 }
@@ -29,6 +30,7 @@ type scanState struct {
 	notices  map[string]bool
 	versions map[string]VersionLocation
 	clauses  map[string]bool
+	orderIDs map[string]bool
 }
 
 func Inspect(s Snapshot) Integrity {
@@ -38,6 +40,7 @@ func Inspect(s Snapshot) Integrity {
 		notices:  make(map[string]bool),
 		versions: make(map[string]VersionLocation),
 		clauses:  make(map[string]bool),
+		orderIDs: make(map[string]bool),
 	}
 	for _, entry := range s.Entries {
 		for _, version := range entry.Notice.Versions {
@@ -86,6 +89,40 @@ func (s *scanState) notice(index int, entry model.Entry) {
 		if !correction.AppliesOn.Valid() || correction.AppliesOn < source.Version.TakesEffect ||
 			(source.Version.EndsBefore != "" && correction.AppliesOn >= source.Version.EndsBefore) {
 			s.problem(entry, "correction", correction.Target, "effective correction date falls outside the cited version")
+		}
+	}
+	for _, order := range n.Orders {
+		s.report.OrderCount++
+		subject := order.ID
+		if subject == "" {
+			subject = order.Target
+		}
+		if err := order.Validate(); err != nil {
+			s.problem(entry, "order", subject, err.Error())
+		}
+		if order.ID != "" {
+			if s.orderIDs[order.ID] {
+				s.problem(entry, "order", order.ID, "duplicate implementation order identity")
+			}
+			s.orderIDs[order.ID] = true
+		}
+		target, known := s.versions[order.Target]
+		if !known {
+			s.problem(entry, "order", subject, "implementation order cannot resolve its target version")
+			continue
+		}
+		if order.Clause != "" && order.Clause != target.Version.Clause {
+			s.problem(entry, "order", subject,
+				fmt.Sprintf("order names clause %q but target %q belongs to %q", order.Clause, order.Target, target.Version.Clause))
+		}
+		if target.Published > n.Published {
+			s.problem(entry, "order", subject, "order is published before its target version")
+		}
+		if order.AppliesOn.Valid() && order.AppliesOn < target.Version.TakesEffect {
+			s.problem(entry, "order", subject, "order ratifies a start before the target version takes effect")
+		}
+		if target.Version.EndsBefore != "" && order.AppliesOn.Valid() && order.AppliesOn >= target.Version.EndsBefore {
+			s.problem(entry, "order", subject, "order applies outside the target version sunset")
 		}
 	}
 }

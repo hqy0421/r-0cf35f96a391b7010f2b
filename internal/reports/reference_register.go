@@ -18,15 +18,16 @@ type ReferenceRegisterRequest struct {
 }
 
 type ReferenceRow struct {
-	From          string            `json:"from"`
-	FromVersion   string            `json:"from_version"`
-	FromNotice    *resolve.Evidence `json:"from_notice"`
-	Target        string            `json:"target"`
-	Available     bool              `json:"available"`
-	TargetVersion string            `json:"target_version,omitempty"`
-	TargetNotice  *resolve.Evidence `json:"target_notice,omitempty"`
-	Erratum       *resolve.Evidence `json:"erratum,omitempty"`
-	Relation      string            `json:"relation"`
+	From          string                 `json:"from"`
+	FromVersion   string                 `json:"from_version"`
+	FromNotice    *resolve.Evidence      `json:"from_notice"`
+	Target        string                 `json:"target"`
+	Available     bool                   `json:"available"`
+	TargetVersion string                 `json:"target_version,omitempty"`
+	TargetNotice  *resolve.Evidence      `json:"target_notice,omitempty"`
+	Erratum       *resolve.Evidence      `json:"erratum,omitempty"`
+	Order         *resolve.OrderEvidence `json:"order,omitempty"`
+	Relation      string                 `json:"relation"`
 }
 
 type ReferenceRegister struct {
@@ -131,7 +132,7 @@ func referenceRow(from, to resolve.Result) ReferenceRow {
 	return ReferenceRow{
 		From: from.Clause, FromVersion: from.Version, FromNotice: from.Source,
 		Target: to.Clause, Available: to.Found, TargetVersion: to.Version,
-		TargetNotice: to.Source, Erratum: to.Correction, Relation: relation,
+		TargetNotice: to.Source, Erratum: to.Correction, Order: to.Order, Relation: relation,
 	}
 }
 

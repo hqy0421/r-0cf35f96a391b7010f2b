@@ -51,6 +51,12 @@ func CaseIngestHistory(s ledger.Snapshot, q model.Query, from, through uint64) (
 	if err != nil {
 		return CaseHistory{}, err
 	}
+	versionClauses := make(map[string]string)
+	for _, entry := range last.Entries {
+		for _, version := range entry.Notice.Versions {
+			versionClauses[version.ID] = version.Clause
+		}
+	}
 	out := CaseHistory{
 		Sequence: s.Sequence,
 		Query:    q,
@@ -59,7 +65,7 @@ func CaseIngestHistory(s ledger.Snapshot, q model.Query, from, through uint64) (
 		Changes:  []HistorySample{},
 	}
 	for _, entry := range last.Entries[from:] {
-		if entry.Notice.Published > q.Known || !touches(entry.Notice, q, out.End.Version) {
+		if entry.Notice.Published > q.Known || !touches(entry.Notice, q, out.End.Version, versionClauses) {
 			continue
 		}
 		current, err := last.Prefix(entry.Sequence)
@@ -81,7 +87,7 @@ func CaseIngestHistory(s ledger.Snapshot, q model.Query, from, through uint64) (
 	return out, nil
 }
 
-func touches(notice model.Notice, q model.Query, current string) bool {
+func touches(notice model.Notice, q model.Query, current string, versionClauses map[string]string) bool {
 	for _, v := range notice.Versions {
 		if v.Clause == q.Clause && v.TakesEffect <= q.On {
 			return true
@@ -89,6 +95,18 @@ func touches(notice model.Notice, q model.Query, current string) bool {
 	}
 	for _, correction := range notice.Corrections {
 		if correction.Target == current && correction.AppliesOn <= q.On {
+			return true
+		}
+	}
+	for _, order := range notice.Orders {
+		if order.AppliesOn > q.On {
+			continue
+		}
+		clause := order.Clause
+		if clause == "" {
+			clause = versionClauses[order.Target]
+		}
+		if clause == q.Clause || order.Target == current {
 			return true
 		}
 	}

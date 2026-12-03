@@ -29,6 +29,11 @@ type Version struct {
 	Transition  *Transition `json:"transition,omitempty"`
 	Text        string      `json:"text"`
 	References  []string    `json:"references,omitempty"`
+	// RequiresOrder marks a published version that only becomes actually
+	// applicable once a visible implementation order (施行令) covers the
+	// case jurisdiction. Without such an order the predecessor stays in
+	// force.
+	RequiresOrder bool `json:"requires_order,omitempty"`
 }
 
 type Correction struct {
@@ -39,11 +44,12 @@ type Correction struct {
 }
 
 type Notice struct {
-	ID          string       `json:"id"`
-	Title       string       `json:"title"`
-	Published   Day          `json:"published"`
-	Versions    []Version    `json:"versions,omitempty"`
-	Corrections []Correction `json:"corrections,omitempty"`
+	ID          string            `json:"id"`
+	Title       string            `json:"title"`
+	Published   Day               `json:"published"`
+	Versions    []Version         `json:"versions,omitempty"`
+	Corrections []Correction      `json:"corrections,omitempty"`
+	Orders      []ActivationOrder `json:"orders,omitempty"`
 }
 
 type Entry struct {

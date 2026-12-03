@@ -97,6 +97,9 @@ func matches(row Result, words []string, includeSources bool) bool {
 	if includeSources && row.Correction != nil {
 		parts = append(parts, row.Correction.Notice)
 	}
+	if includeSources && row.Order != nil {
+		parts = append(parts, row.Order.Notice, row.Order.ID, row.Order.Scope, string(row.Order.AppliesOn))
+	}
 	search := strings.ToLower(strings.Join(parts, " "))
 	for _, word := range words {
 		if !strings.Contains(search, word) {

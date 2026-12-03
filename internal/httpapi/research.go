@@ -16,6 +16,10 @@ func (a api) researchRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/notices", a.noticeCatalog)
 	mux.HandleFunc("GET /v1/notices/{notice}", a.noticeDetail)
 	mux.HandleFunc("GET /v1/notices/{notice}/sourcebook", a.sourcebook)
+	mux.HandleFunc("GET /v1/orders", a.orderCatalog)
+	// Alternate vocabulary for the same implementation-order catalog.
+	mux.HandleFunc("GET /v1/implementation-orders", a.orderCatalog)
+	mux.HandleFunc("GET /v1/decrees", a.orderCatalog)
 	mux.HandleFunc("POST /v1/search", a.caseSearch)
 	mux.HandleFunc("POST /v1/explain", a.explain)
 	mux.HandleFunc("POST /v1/scope-comparison", a.scopeComparison)

@@ -23,6 +23,7 @@ type NoticeEvidence struct {
 	Sequence    uint64    `json:"sequence"`
 	Versions    []string  `json:"versions"`
 	Corrections []string  `json:"corrections"`
+	Orders      []string  `json:"orders,omitempty"`
 }
 
 type EvidenceChain struct {
@@ -44,6 +45,7 @@ type Dossier struct {
 type entryUse struct {
 	versions    map[string]bool
 	corrections map[string]bool
+	orders      map[string]bool
 }
 
 func BuildDossier(snapshot ledger.Snapshot, request DossierRequest) (Dossier, error) {
@@ -82,15 +84,19 @@ func BuildDossier(snapshot ledger.Snapshot, request DossierRequest) (Dossier, er
 
 func usedNotices(snapshot ledger.Snapshot, results []resolve.Result) []NoticeEvidence {
 	needed := map[string]entryUse{}
+	ensure := func(id string) entryUse {
+		row, exists := needed[id]
+		if !exists {
+			row = entryUse{map[string]bool{}, map[string]bool{}, map[string]bool{}}
+			needed[id] = row
+		}
+		return row
+	}
 	record := func(evidence *resolve.Evidence, version string, correction bool) {
 		if evidence == nil {
 			return
 		}
-		row, exists := needed[evidence.Notice]
-		if !exists {
-			row = entryUse{map[string]bool{}, map[string]bool{}}
-			needed[evidence.Notice] = row
-		}
+		row := ensure(evidence.Notice)
 		if correction {
 			row.corrections[version] = true
 		} else {
@@ -100,6 +106,17 @@ func usedNotices(snapshot ledger.Snapshot, results []resolve.Result) []NoticeEvi
 	for _, result := range results {
 		record(result.Source, result.Version, false)
 		record(result.Correction, result.Version, true)
+		if result.Order != nil {
+			row := ensure(result.Order.Notice)
+			label := result.Order.ID
+			if label == "" {
+				label = result.Order.Target
+			}
+			if label == "" {
+				label = result.Version
+			}
+			row.orders[label] = true
+		}
 	}
 	catalog := ledger.Catalog(snapshot)
 	out := make([]NoticeEvidence, 0, len(needed))
@@ -110,7 +127,7 @@ func usedNotices(snapshot ledger.Snapshot, results []resolve.Result) []NoticeEvi
 		}
 		row := NoticeEvidence{
 			ID: id, Title: entry.Notice.Title, Published: entry.Notice.Published, Sequence: entry.Sequence,
-			Versions: []string{}, Corrections: []string{},
+			Versions: []string{}, Corrections: []string{}, Orders: []string{},
 		}
 		for version := range use.versions {
 			row.Versions = append(row.Versions, version)
@@ -118,8 +135,12 @@ func usedNotices(snapshot ledger.Snapshot, results []resolve.Result) []NoticeEvi
 		for target := range use.corrections {
 			row.Corrections = append(row.Corrections, target)
 		}
+		for order := range use.orders {
+			row.Orders = append(row.Orders, order)
+		}
 		slices.Sort(row.Versions)
 		slices.Sort(row.Corrections)
+		slices.Sort(row.Orders)
 		out = append(out, row)
 	}
 	slices.SortFunc(out, func(a, b NoticeEvidence) int { return cmp.Compare(a.Sequence, b.Sequence) })

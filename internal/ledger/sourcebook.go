@@ -14,6 +14,7 @@ type SourceBreakdown struct {
 	Successors   []VersionLocation    `json:"successors"`
 	Errata       []CorrectionLocation `json:"errata"`
 	CitedSources []VersionLocation    `json:"cited_sources"`
+	Orders       []OrderLocation      `json:"orders"`
 }
 
 func (c GazetteCatalog) Sourcebook(id string, by model.Day) (SourceBreakdown, bool, error) {
@@ -30,13 +31,15 @@ func (c GazetteCatalog) Sourcebook(id string, by model.Day) (SourceBreakdown, bo
 	out := SourceBreakdown{
 		Sequence: c.sequence, Notice: entry,
 		Predecessors: []VersionLocation{}, Successors: []VersionLocation{},
-		Errata: []CorrectionLocation{}, CitedSources: []VersionLocation{},
+		Errata: []CorrectionLocation{}, CitedSources: []VersionLocation{}, Orders: []OrderLocation{},
 	}
 	authored := map[string]bool{}
 	prior := map[string]VersionLocation{}
 	cited := map[string]VersionLocation{}
+	authoredTargets := map[string]bool{}
 	for _, version := range entry.Notice.Versions {
 		authored[version.ID] = true
+		authoredTargets[version.ID] = true
 		if previous, ok := c.Version(version.Replaces); ok && publishedBy(previous.Published, by) {
 			prior[previous.Version.ID] = previous
 		}
@@ -49,6 +52,14 @@ func (c GazetteCatalog) Sourcebook(id string, by model.Day) (SourceBreakdown, bo
 	for _, correction := range entry.Notice.Corrections {
 		if source, ok := c.Version(correction.Target); ok && publishedBy(source.Published, by) {
 			cited[source.Version.ID] = source
+		}
+	}
+	for _, order := range c.AllOrders() {
+		if !publishedBy(order.PublicDay(), by) {
+			continue
+		}
+		if order.Notice == id || authoredTargets[order.Order.Target] {
+			out.Orders = append(out.Orders, order)
 		}
 	}
 	for _, source := range c.versions {
@@ -71,6 +82,10 @@ func (c GazetteCatalog) Sourcebook(id string, by model.Day) (SourceBreakdown, bo
 	slices.SortFunc(out.Errata, func(a, b CorrectionLocation) int {
 		return cmp.Or(cmp.Compare(a.Published, b.Published), cmp.Compare(a.Sequence, b.Sequence),
 			cmp.Compare(a.Correction.Target, b.Correction.Target))
+	})
+	slices.SortFunc(out.Orders, func(a, b OrderLocation) int {
+		return cmp.Or(cmp.Compare(a.PublicDay(), b.PublicDay()), cmp.Compare(a.Sequence, b.Sequence),
+			cmp.Compare(a.Order.Target, b.Order.Target), cmp.Compare(a.Order.Scope, b.Order.Scope))
 	})
 	return out, true, nil
 }

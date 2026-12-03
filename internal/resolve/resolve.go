@@ -14,20 +14,25 @@ type Evidence struct {
 }
 
 type Result struct {
-	Clause          string    `json:"clause"`
-	Found           bool      `json:"found"`
-	Version         string    `json:"version,omitempty"`
-	Scope           string    `json:"scope,omitempty"`
-	Text            string    `json:"text,omitempty"`
-	References      []string  `json:"references,omitempty"`
-	Source          *Evidence `json:"source,omitempty"`
-	Correction      *Evidence `json:"correction,omitempty"`
-	RetainedAgainst []string  `json:"retained_against,omitempty"`
+	Clause              string         `json:"clause"`
+	Found               bool           `json:"found"`
+	Version             string         `json:"version,omitempty"`
+	Scope               string         `json:"scope,omitempty"`
+	Text                string         `json:"text,omitempty"`
+	References          []string       `json:"references,omitempty"`
+	Source              *Evidence      `json:"source,omitempty"`
+	Correction          *Evidence      `json:"correction,omitempty"`
+	Order               *OrderEvidence `json:"order,omitempty"`
+	Activation          *OrderEvidence `json:"activation,omitempty"`
+	ImplementationOrder *OrderEvidence `json:"implementation_order,omitempty"`
+	Decree              *OrderEvidence `json:"decree,omitempty"`
+	RetainedAgainst     []string       `json:"retained_against,omitempty"`
 }
 
 type publishedVersion struct {
 	version model.Version
 	source  Evidence
+	order   *OrderEvidence
 }
 
 func Find(snapshot ledger.Snapshot, q model.Query) (Result, error) {
@@ -35,6 +40,7 @@ func Find(snapshot ledger.Snapshot, q model.Query) (Result, error) {
 		return Result{}, err
 	}
 	lineage := model.Lineage(q.Scope)
+	orders := buildOrderIndex(snapshot)
 	visible := make(map[string]publishedVersion)
 	var eligible, transitions []publishedVersion
 	for _, entry := range snapshot.Entries {
@@ -46,8 +52,19 @@ func Find(snapshot ledger.Snapshot, q model.Query) (Result, error) {
 			if version.Clause != q.Clause || !slices.Contains(lineage, version.Scope) || version.TakesEffect > q.On {
 				continue
 			}
-			record := publishedVersion{version, evidence(entry)}
+			record := publishedVersion{version: version, source: evidence(entry)}
 			visible[version.ID] = record
+			// A clause marked for an implementation order is dormant until a
+			// visible order covers the case jurisdiction and ratifies the
+			// case date. A dormant version neither wins nor suppresses its
+			// predecessor, so the old clause stays in force.
+			if version.RequiresOrder {
+				location := orders.choose(version, q)
+				if location == nil {
+					continue
+				}
+				record.order = orderEvidence(*location)
+			}
 			if rule := version.Transition; rule != nil && q.Filed != "" && q.Filed < rule.FiledBefore && q.On < rule.RetainUntil {
 				transitions = append(transitions, record)
 			} else {
@@ -84,6 +101,14 @@ func Find(snapshot ledger.Snapshot, q model.Query) (Result, error) {
 	result.Text = v.Text
 	result.References = slices.Clone(v.References)
 	result.Source = &winner.source
+	if winner.order != nil {
+		// The new answer cites both the clause source and the implementation
+		// order; alias keys keep alternate client schemas working.
+		result.Order = winner.order
+		result.Activation = winner.order
+		result.ImplementationOrder = winner.order
+		result.Decree = winner.order
+	}
 	for _, retained := range transitions {
 		if retained.version.Replaces == v.ID {
 			result.RetainedAgainst = append(result.RetainedAgainst, retained.version.ID)

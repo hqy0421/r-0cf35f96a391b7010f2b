@@ -1,0 +1,65 @@
+[
+  {
+    "id": "dock-gazette-010",
+    "title": "Union dock cargo handling standard",
+    "published": "2025-02-10",
+    "versions": [
+      {
+        "id": "dock-old-1",
+        "clause": "dock-cargo",
+        "scope": "union",
+        "takes_effect": "2024-01-01",
+        "text": "Cargo docks may unload without a handling permit at the public landing.",
+        "references": ["landing-map"]
+      },
+      {
+        "id": "dock-new-1",
+        "clause": "dock-cargo",
+        "scope": "union",
+        "takes_effect": "2025-06-01",
+        "replaces": "dock-old-1",
+        "requires_order": true,
+        "text": "Cargo docks must hold a verified handling permit before unloading.",
+        "references": ["landing-map"]
+      },
+      {
+        "id": "landing-map-1",
+        "clause": "landing-map",
+        "scope": "union",
+        "takes_effect": "2024-01-01",
+        "text": "The public landing map marks the cargo berths and the lanes open to unloading.",
+        "references": []
+      }
+    ]
+  },
+  {
+    "id": "harbor-order-011",
+    "title": "Harbor implementation order No. 11 for dock cargo permits",
+    "published": "2025-07-14",
+    "orders": [
+      {
+        "id": "order-harbor-dock-11",
+        "target": "dock-new-1",
+        "clause": "dock-cargo",
+        "scope": "harbor",
+        "applies_on": "2025-06-01",
+        "title": "Harbor rollout ratifying the dock cargo standard from 2025-06-01"
+      }
+    ]
+  },
+  {
+    "id": "upland-order-012",
+    "title": "Upland implementation order No. 12 for dock cargo permits",
+    "published": "2025-09-02",
+    "orders": [
+      {
+        "id": "order-upland-dock-12",
+        "target": "dock-new-1",
+        "clause": "dock-cargo",
+        "scope": "upland",
+        "applies_on": "2025-06-01",
+        "title": "Upland rollout ratifying the dock cargo standard from 2025-06-01"
+      }
+    ]
+  }
+]
